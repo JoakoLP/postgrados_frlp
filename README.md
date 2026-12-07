@@ -1,6 +1,7 @@
 # 🎓 Sistema de Posgrado
 ### Sistema de Gestión Académica · UTN FRLP · Desarrollo de Software 2026
 
+[![CI Pipeline](https://github.com/JoakoLP/postgrados_frlp/actions/workflows/ci.yml/badge.svg)](https://github.com/JoakoLP/postgrados_frlp/actions/workflows/ci.yml)
 [![Estado](https://img.shields.io/badge/estado-En%20Desarrollo-yellow)](#)
 [![Cobertura objetivo](https://img.shields.io/badge/cobertura-≥70%25-green)](#)
 [![Semana actual](https://img.shields.io/badge/semana-1%20de%2032-blue)](#)
@@ -62,6 +63,7 @@ Lee en este orden antes de escribir código:
 4. 🏗️ [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) — Cómo estructurar el código
 5. 🗓️ [`docs/CRONOGRAMA.md`](docs/CRONOGRAMA.md) — Tu roadmap personal de las próximas 30 semanas
 6. 🚀 [`onboarding/Guia_KickOff.md`](docs/onboarding/GUIA_KICKOFF.md) — Qué entregar en la semana 3
+7. 📘 [`docs/MANUAL_USUARIO.md`](docs/MANUAL_USUARIO.md) — Manual de usuario completo (instalación, roles, flujos Core, MOD-B, MOD-C, MOD-D y capturas)
 ---
 
 ## Estructura de Módulos
@@ -143,7 +145,7 @@ postgrados_frlp/
 │       ├── shared/api/           ← Cliente HTTP con refresh automático y descarga de archivos
 │       └── types/                ← Contratos TypeScript alineados con la API
 │
-├── docs/                         ← SRS, PRD, BFD, Arquitectura, Cronograma, ASR y DoD
+├── docs/                         ← Manual de usuario (con capturas), SRS, PRD, BFD, Arquitectura, Cronograma, ASR y DoD
 ├── onboarding/                   ← Guía de Kickoff, Setup Local y Team Charter
 ├── adr/                          ← Architecture Decision Records (ADR-001 a ADR-008)
 └── .github/workflows/ci.yml      ← Pipeline CI: Migraciones + Pytest (≥70%) + ESLint + Vite Build

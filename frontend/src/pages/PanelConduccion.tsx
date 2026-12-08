@@ -13,7 +13,7 @@ import {
 import { Line } from 'react-chartjs-2';
 
 import { extraerErrorApi, useApiClient } from '../shared/api/useApiClient';
-import type { Cohorte, EstadisticasConduccion } from '../types';
+import type { Cohorte, EstadisticasConduccion, EstudianteEnRiesgo } from '../types';
 
 ChartJS.register(
     CategoryScale,
@@ -32,9 +32,13 @@ export default function PanelConduccion() {
     const [cohortes, setCohortes] = useState<Cohorte[]>([]);
     const [cohorteSeleccionada, setCohorteSeleccionada] = useState('Todas');
     const [carreraSeleccionada, setCarreraSeleccionada] = useState('Todas');
+    const [soloUltimos3Anios, setSoloUltimos3Anios] = useState(true);
     const [estadisticas, setEstadisticas] = useState<EstadisticasConduccion | null>(null);
+    const [enRiesgo, setEnRiesgo] = useState<EstudianteEnRiesgo[]>([]);
     const [cargando, setCargando] = useState(true);
+    const [cargandoRiesgo, setCargandoRiesgo] = useState(true);
     const [exportando, setExportando] = useState(false);
+    const [exportandoRiesgo, setExportandoRiesgo] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
@@ -65,7 +69,11 @@ export default function PanelConduccion() {
         const ejecutar = async () => {
             try {
                 const params = new URLSearchParams();
-                if (cohorteSeleccionada !== 'Todas') params.set('cohorte_id', cohorteSeleccionada);
+                if (cohorteSeleccionada !== 'Todas') {
+                    params.set('cohorte_id', cohorteSeleccionada);
+                } else if (soloUltimos3Anios) {
+                    params.set('ultimos_anios', '3');
+                }
                 if (carreraSeleccionada !== 'Todas') params.set('carrera', carreraSeleccionada);
                 const qs = params.toString() ? `?${params.toString()}` : '';
 
@@ -92,7 +100,35 @@ export default function PanelConduccion() {
         return () => {
             cancelado = true;
         };
-    }, [carreraSeleccionada, cohorteSeleccionada, solicitar]);
+    }, [carreraSeleccionada, cohorteSeleccionada, soloUltimos3Anios, solicitar]);
+
+    useEffect(() => {
+        let cancelado = false;
+        const ejecutar = async () => {
+            try {
+                const resp = await solicitar('/graduacion/en-riesgo?limit=500');
+                if (resp.ok && !cancelado) {
+                    const datos: EstudianteEnRiesgo[] = await resp.json();
+                    setEnRiesgo(datos);
+                }
+            } catch {
+                // Mantener lista vacía si no se pudo cargar el detalle de riesgo
+            } finally {
+                if (!cancelado) {
+                    setCargandoRiesgo(false);
+                }
+            }
+        };
+        void ejecutar();
+        return () => {
+            cancelado = true;
+        };
+    }, [solicitar]);
+
+    const riesgoFiltrado = useMemo(() => {
+        if (carreraSeleccionada === 'Todas') return enRiesgo;
+        return enRiesgo.filter((item) => item.carrera === carreraSeleccionada);
+    }, [carreraSeleccionada, enRiesgo]);
 
     const chartData = useMemo(() => {
         const porCohorte = estadisticas?.por_cohorte ?? [];
@@ -139,7 +175,11 @@ export default function PanelConduccion() {
         setError(null);
         try {
             const params = new URLSearchParams();
-            if (cohorteSeleccionada !== 'Todas') params.set('cohorte_id', cohorteSeleccionada);
+            if (cohorteSeleccionada !== 'Todas') {
+                params.set('cohorte_id', cohorteSeleccionada);
+            } else if (soloUltimos3Anios) {
+                params.set('ultimos_anios', '3');
+            }
             if (carreraSeleccionada !== 'Todas') params.set('carrera', carreraSeleccionada);
             const qs = params.toString() ? `?${params.toString()}` : '';
             await descargarArchivo(`/graduacion/estadisticas/exportar${qs}`, 'estadisticas-conduccion.xlsx');
@@ -147,6 +187,18 @@ export default function PanelConduccion() {
             setError(err instanceof Error ? err.message : 'No se pudo exportar el reporte.');
         } finally {
             setExportando(false);
+        }
+    };
+
+    const handleExportarRiesgo = async () => {
+        setExportandoRiesgo(true);
+        setError(null);
+        try {
+            await descargarArchivo('/graduacion/en-riesgo/exportar', 'estudiantes-en-riesgo.xlsx');
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'No se pudo exportar el listado de riesgo.');
+        } finally {
+            setExportandoRiesgo(false);
         }
     };
 
@@ -165,7 +217,7 @@ export default function PanelConduccion() {
                 )}
 
                 {/* Filtros */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
                     <div>
                         <label className="block text-sm font-bold mb-2">Cohorte</label>
                         <select
@@ -179,6 +231,18 @@ export default function PanelConduccion() {
                                     {cohorte.nombre} ({cohorte.anio})
                                 </option>
                             ))}
+                        </select>
+                    </div>
+                    <div>
+                        <label className="block text-sm font-bold mb-2">Período de cohortes</label>
+                        <select
+                            value={soloUltimos3Anios ? 'ultimos3' : 'historico'}
+                            disabled={cohorteSeleccionada !== 'Todas'}
+                            onChange={(e) => setSoloUltimos3Anios(e.target.value === 'ultimos3')}
+                            className="w-full border border-slate-300 rounded p-2 text-slate-600 outline-none focus:border-slate-500 appearance-none bg-white cursor-pointer disabled:bg-slate-100 disabled:cursor-not-allowed"
+                        >
+                            <option value="ultimos3">Últimos 3 años</option>
+                            <option value="historico">Histórico completo</option>
                         </select>
                     </div>
                     <div>
@@ -234,9 +298,34 @@ export default function PanelConduccion() {
                     </div>
                 </div>
 
+                {/* Desglose de promedio de graduación por tipo de carrera */}
+                {(estadisticas?.por_carrera ?? []).length > 0 && (
+                    <div className="border border-slate-200 rounded-lg p-6 shadow-sm mb-8">
+                        <h3 className="text-sm font-bold mb-4">Promedio de tiempo de graduación por tipo de carrera</h3>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            {(estadisticas?.por_carrera ?? []).map((item) => (
+                                <div
+                                    key={item.carrera}
+                                    className="border border-slate-200 rounded p-4 flex flex-col items-center justify-center text-center bg-slate-50/50"
+                                >
+                                    <span className="text-xs font-bold text-slate-500 uppercase mb-1">{item.carrera}</span>
+                                    <span className="text-2xl font-extrabold text-[#2a3441]">
+                                        {item.promedio_dias !== null ? `${item.promedio_dias} d` : 'N/D'}
+                                    </span>
+                                    <span className="text-xs text-slate-500 mt-1">
+                                        {item.total_graduados} graduado{item.total_graduados === 1 ? '' : 's'}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
                 {/* Gráfico Real con Chart.js */}
                 <div className="border border-slate-200 rounded-lg p-6 shadow-sm mb-8">
-                    <h3 className="text-sm font-bold mb-6">Inscriptos por cohorte</h3>
+                    <h3 className="text-sm font-bold mb-6">
+                        Inscriptos por cohorte {cohorteSeleccionada === 'Todas' && soloUltimos3Anios ? '(últimos 3 años)' : ''}
+                    </h3>
                     <div className="h-64 w-full">
                         <Line data={chartData} options={chartOptions} />
                     </div>
@@ -276,6 +365,61 @@ export default function PanelConduccion() {
                             )}
                         </tbody>
                     </table>
+                </div>
+
+                {/* Listado de estudiantes en riesgo (semáforo rojo) */}
+                <div className="border border-slate-200 rounded-lg p-6 shadow-sm mb-8">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+                        <h3 className="text-sm font-bold">Estudiantes en Riesgo (Semáforo Rojo)</h3>
+                        <button
+                            type="button"
+                            disabled={exportandoRiesgo}
+                            onClick={() => void handleExportarRiesgo()}
+                            className="px-4 py-1.5 border border-slate-800 rounded text-xs font-bold hover:bg-slate-50 transition-colors disabled:opacity-50 self-start sm:self-auto"
+                        >
+                            {exportandoRiesgo ? 'Exportando...' : 'Exportar en riesgo (.xlsx)'}
+                        </button>
+                    </div>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead className="bg-[#2a3441] text-white text-xs uppercase font-bold">
+                                <tr>
+                                    <th className="p-3">Estudiante</th>
+                                    <th className="p-3">Carrera</th>
+                                    <th className="p-3 text-center">Seminarios adeudados</th>
+                                    <th className="p-3 text-center">Días sin avance</th>
+                                    <th className="p-3 text-center">Días en rojo</th>
+                                    <th className="p-3">Motivo</th>
+                                </tr>
+                            </thead>
+                            <tbody className="text-sm">
+                                {cargandoRiesgo ? (
+                                    <tr>
+                                        <td colSpan={6} className="p-6 text-center text-slate-500">
+                                            Cargando estudiantes en riesgo...
+                                        </td>
+                                    </tr>
+                                ) : riesgoFiltrado.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={6} className="p-6 text-center text-slate-500">
+                                            No hay estudiantes en riesgo rojo para los filtros seleccionados.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    riesgoFiltrado.map((item) => (
+                                        <tr key={`${item.legajo_id}-${item.carrera}`} className="border-b border-slate-100 hover:bg-slate-50">
+                                            <td className="p-3 font-medium">{item.apellido}, {item.nombre}</td>
+                                            <td className="p-3">{item.carrera}</td>
+                                            <td className="p-3 text-center">{item.seminarios_adeudados}</td>
+                                            <td className="p-3 text-center">{item.dias_sin_avance}</td>
+                                            <td className="p-3 text-center font-semibold text-red-700">{item.dias_en_rojo}</td>
+                                            <td className="p-3 text-slate-600">{item.motivo}</td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
 
                 {/* Botón de exportación */}

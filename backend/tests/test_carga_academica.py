@@ -264,6 +264,9 @@ def test_clases_asistencias_notas_y_exportacion(entorno) -> None:
     assert historial.json()[0]["condicion"] == "Aprobado"
     descarga = cliente.get(f"/api/v1/seminarios/{seminario}/exportar", headers=docente)
     assert descarga.status_code == 200
+    assert descarga.headers["content-type"].startswith(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
     with ZipFile(BytesIO(descarga.content)) as archivo:
         hoja = archivo.read("xl/worksheets/sheet1.xml")
         assert b"Ana" in hoja and b"100.00" in hoja
@@ -356,6 +359,9 @@ def test_importar_notas_desde_excel(entorno) -> None:
 
     descarga = cliente.get(f"/api/v1/seminarios/{seminario}/exportar", headers=docente)
     assert descarga.status_code == 200
+    assert descarga.headers["content-type"].startswith(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
     with ZipFile(BytesIO(descarga.content)) as archivo:
         assert "xl/worksheets/sheet2.xml" in archivo.namelist()
         hoja = archivo.read("xl/worksheets/sheet1.xml")

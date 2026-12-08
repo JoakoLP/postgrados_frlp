@@ -202,6 +202,12 @@ class EstadisticaCohorteRespuesta(BaseModel):
     desgranamiento: float
 
 
+class PromedioGraduacionCarreraRespuesta(BaseModel):
+    carrera: Carrera
+    total_graduados: int
+    promedio_dias: float | None
+
+
 class EstadisticasConduccionRespuesta(BaseModel):
     total_inscriptos: int
     total_graduados: int
@@ -210,3 +216,20 @@ class EstadisticasConduccionRespuesta(BaseModel):
     promedio_tiempo_graduacion_dias: float | None
     estudiantes_en_riesgo: int
     por_cohorte: list[EstadisticaCohorteRespuesta]
+    por_carrera: list[PromedioGraduacionCarreraRespuesta] = []
+
+
+class EjecucionReporteProgramadoRespuesta(BaseModel):
+    ejecutado: bool
+    periodo: str
+    motivo: str | None = None
+    archivo: str | None = None
+    destinatarios: int = 0
+
+
+class EstadoReporteProgramadoItem(BaseModel):
+    periodo: str
+    archivo: str | None = None
+    destinatarios: int = 0
+    ejecutado_en: datetime
+    rol_actor: str | None = None

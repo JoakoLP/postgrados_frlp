@@ -145,6 +145,10 @@ def test_flujo_por_carrera_plan_aprobacion_y_dashboard(entorno, monkeypatch) -> 
     assert listado.status_code == 200
     assert len(listado.json()) == 1 and listado.json()[0]["legajo_id"] == str(legajo.id)
     excel = cliente.get("/api/v1/graduacion/en-riesgo/exportar", headers=_cabecera(tokens))
+    assert excel.status_code == 200
+    assert excel.headers["content-type"].startswith(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
     with ZipFile(BytesIO(excel.content)) as archivo:
         assert b"Ana" in archivo.read("xl/worksheets/sheet1.xml")
 

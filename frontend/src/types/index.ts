@@ -255,6 +255,12 @@ export interface EstadisticaCohorte {
     desgranamiento: number;
 }
 
+export interface PromedioGraduacionCarrera {
+    carrera: TipoCarrera;
+    total_graduados: number;
+    promedio_dias: number | null;
+}
+
 export interface EstadisticasConduccion {
     total_inscriptos: number;
     total_graduados: number;
@@ -263,4 +269,5 @@ export interface EstadisticasConduccion {
     promedio_tiempo_graduacion_dias: number | null;
     estudiantes_en_riesgo: number;
     por_cohorte: EstadisticaCohorte[];
+    por_carrera?: PromedioGraduacionCarrera[];
 }

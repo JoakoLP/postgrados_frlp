@@ -149,7 +149,7 @@ El sistema implementa control de acceso basado en roles (**RBAC**) con autentica
 
 ### Inicio de sesión del personal
 
-Desde la barra superior, haga clic en **Iniciar sesión** (`/login`) e ingrese su email y contraseña institucional. Tras autenticarse, la barra superior habilita automáticamente los enlaces correspondientes a su rol (**Gestión de coordinación** o **Trabajos Finales (CPR)**).
+Desde la barra superior, haga clic en **Iniciar sesión** (`/login`) e ingrese su email y contraseña institucional. El backend emite un par de tokens JWT (**access token** de corta duración y **refresh token** con rotación automática e invalidación al cerrar sesión). Tras autenticarse, la barra superior habilita automáticamente los enlaces correspondientes a su rol (**Gestión de coordinación** o **Trabajos Finales (CPR)**).
 
 ![Inicio de sesión del personal](manual/capturas/03-login.png)
 
@@ -268,7 +268,7 @@ Dentro de la planilla del seminario el docente puede:
   * **Manual:** ingresar una nota entre `1.0` y `10.0` y hacer clic en **Guardar**.
   * **Masiva (`Importar notas (.xlsx)`):** subir una planilla Excel para actualizar notas en bloque.
 * **Condición automática:** el sistema determina automáticamente la condición académica de cada estudiante (`Aprobado`, `Desaprobado`, `Libre` o `En curso`) según la nota y el porcentaje mínimo de asistencia.
-* **Exportar Excel:** descarga la planilla completa del seminario con asistencia, notas, condición y hoja `Metadatos`.
+* **Exportar Excel:** descarga la planilla completa del seminario (`GET /api/v1/seminarios/{id}/exportar`) en formato `.xlsx` (encabezados en negrita, anchos de columna ajustados y filtros automáticos) con asistencia, notas, condición y hoja `Metadatos`.
 
 ![Portal Docente — Planilla de Seminario](manual/capturas/06-portal-docente.png)
 
@@ -286,7 +286,7 @@ Desde **Seguimiento de Graduación** en el menú lateral, coordinación supervis
    * 🟢 **VERDE:** cursada y avances al día (también puede asignarse manualmente desde la consulta individual dejando constancia).
    * 🟡 **AMARILLO:** superó umbral intermedio de plazo sin TFI/director o con demora de avance.
    * 🔴 **ROJO:** superó umbral crítico de plazo con seminarios obligatorios adeudados o sin aprobación de CPR.
-4. **Alertas de Riesgo Académico (Semáforo Rojo):** lista todos los estudiantes en rojo con seminarios adeudados, días sin avance, días en rojo, motivo detallado, botón **Ver semáforo** y botón **Exportar Excel**.
+4. **Alertas de Riesgo Académico (Semáforo Rojo):** lista todos los estudiantes en rojo con seminarios adeudados, días sin avance, días en rojo, motivo detallado, botón **Ver semáforo** y botón **Exportar Excel** (`GET /api/v1/graduacion/en-riesgo/exportar`, `.xlsx` con encabezados en negrita, anchos ajustados, filtros automáticos y hoja `Metadatos`).
 5. **Consultar estudiante activo:** selector inferior para inspeccionar el semáforo y los trabajos finales registrados para un estudiante puntual.
 
 ![Seguimiento de Graduación y Alertas de Riesgo — Vista de Coordinación](manual/capturas/07-coordinador-graduacion.png)

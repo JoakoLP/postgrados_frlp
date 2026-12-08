@@ -315,7 +315,7 @@ Desde **Panel de Conducción** (`/coordinador/panel`), coordinación y direcció
 * **Exportación bajo demanda (`.xlsx`):** el botón **Exportar** descarga el reporte consolidado (`GET /api/v1/graduacion/estadisticas/exportar`) respetando los filtros aplicados, con encabezados en negrita, anchos ajustados, filtros automáticos y hoja `Metadatos`.
 * **Exportación programada semanal (REQ-REP-002):** el sistema genera automáticamente un reporte `.xlsx` semanal (configurable mediante `REPORTE_CONDUCCION_*`), lo almacena en `STORAGE_PATH/reportes/` y lo envía por correo SMTP adjunto a los usuarios activos con rol `COORDINADOR` y `ADMIN` (con control de idempotencia por período). También puede ejecutarse o consultarse bajo demanda vía `POST /api/v1/graduacion/reportes-programados/ejecutar` y `GET /api/v1/graduacion/reportes-programados/estado`.
 
-![Panel de Conducción — Estadísticas y Reportes Académicos](manual/capturas/09-panel-conduccion.png)
+![Panel de Conducción — Estadísticas y Reportes Académicos](manual/capturas/09-panel-conduccion-01.png)
 
 ---
 

@@ -1,6 +1,9 @@
 from collections.abc import Generator
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from uuid import uuid4
 
+import jwt
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -9,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from src.autenticacion.aplicacion.seguridad import hash_password, require_roles
 from src.autenticacion.infraestructura.modelos import User
+from src.core.config import settings
 from src.db.base import Base
 from src.db.session import get_db
 from main import app
@@ -178,3 +182,87 @@ def test_role_guard_forbids_cpr_from_coordinator_actions(
         coordinator_guard(usuario=cpr)
 
     assert exception.value.status_code == 403
+
+
+def test_login_rejects_inactive_user_with_same_401(
+    auth_client: tuple[TestClient, Session, User],
+) -> None:
+    client, session, coordinator = auth_client
+    inactive = User(
+        email="inactivo@example.com",
+        password_hash=hash_password("InactivePass123!"),
+        role="COORDINADOR",
+        is_active=False,
+    )
+    session.add(inactive)
+    session.commit()
+
+    wrong_pass = client.post(
+        "/api/v1/auth/login",
+        json={"email": coordinator.email, "password": "incorrecta"},
+    )
+    inactive_resp = client.post(
+        "/api/v1/auth/login",
+        json={"email": inactive.email, "password": "InactivePass123!"},
+    )
+
+    assert inactive_resp.status_code == 401
+    assert inactive_resp.json() == wrong_pass.json()
+
+
+def test_auth_me_rejects_expired_and_malformed_access_token(
+    auth_client: tuple[TestClient, Session, User],
+) -> None:
+    client, _, coordinator = auth_client
+    now = datetime.now(timezone.utc)
+    expired_access = jwt.encode(
+        {
+            "sub": str(coordinator.id),
+            "sid": str(uuid4()),
+            "role": coordinator.role,
+            "type": "access",
+            "iss": settings.jwt_issuer,
+            "iat": now - timedelta(hours=2),
+            "exp": now - timedelta(minutes=5),
+        },
+        settings.jwt_secret,
+        algorithm="HS256",
+    )
+
+    expired_resp = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {expired_access}"},
+    )
+    malformed_resp = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": "Bearer token.invalido.jwt"},
+    )
+
+    assert expired_resp.status_code == 401
+    assert malformed_resp.status_code == 401
+
+
+def test_refresh_rejects_expired_refresh_token(
+    auth_client: tuple[TestClient, Session, User],
+) -> None:
+    client, _, coordinator = auth_client
+    now = datetime.now(timezone.utc)
+    expired_refresh = jwt.encode(
+        {
+            "sub": str(coordinator.id),
+            "sid": str(uuid4()),
+            "type": "refresh",
+            "iss": settings.jwt_issuer,
+            "iat": now - timedelta(days=8),
+            "exp": now - timedelta(minutes=1),
+        },
+        settings.jwt_secret,
+        algorithm="HS256",
+    )
+
+    resp = client.post(
+        "/api/v1/auth/refresh",
+        json={"refresh_token": expired_refresh},
+    )
+
+    assert resp.status_code == 401

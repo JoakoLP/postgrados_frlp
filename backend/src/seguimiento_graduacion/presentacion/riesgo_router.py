@@ -11,6 +11,12 @@ from src.autenticacion.infraestructura.modelos import User
 from src.db.session import get_db
 from src.inscripcion.infrastructure.models import Cohorte, Legajo
 from src.seguimiento_graduacion.aplicacion.alertas import enviar_alertas_pendientes
+from src.seguimiento_graduacion.aplicacion.reportes_programados import (
+    ACCION_REPORTE_PROGRAMADO,
+    calcular_estadisticas_conduccion,
+    construir_excel_conduccion,
+    ejecutar_reporte_programado_conduccion,
+)
 from src.seguimiento_graduacion.aplicacion.semaforos import fecha_local, recalcular_semaforos
 from src.seguimiento_graduacion.infraestructura.modelos import (
     AsignacionCoordinador,
@@ -28,8 +34,10 @@ from src.seguimiento_graduacion.presentacion.esquemas import (
     CrearAsignacion,
     CrearCoordinador,
     CrearAvance,
+    EjecucionReporteProgramadoRespuesta,
     EstadisticaCohorteRespuesta,
     EstadisticasConduccionRespuesta,
+    EstadoReporteProgramadoItem,
     MarcarVerde,
     PlanRespuesta,
     RecalculoRespuesta,
@@ -411,171 +419,85 @@ def ejecutar_recalculo(
 def obtener_estadisticas_conduccion(
     cohorte_id: UUID | None = None,
     carrera: Carrera | None = None,
+    ultimos_anios: int | None = Query(default=None, ge=1, le=50),
     session: Session = Depends(get_db),
     _: User = Depends(requerir_roles("COORDINADOR")),
 ) -> EstadisticasConduccionRespuesta:
-    consulta_cohortes = select(Cohorte).order_by(Cohorte.anio.asc())
-    if cohorte_id is not None:
-        consulta_cohortes = consulta_cohortes.where(Cohorte.id == cohorte_id)
-    cohortes = {c.id: c for c in session.scalars(consulta_cohortes)}
-
-    consulta_legajos = select(Legajo)
-    if cohorte_id is not None:
-        consulta_legajos = consulta_legajos.where(Legajo.cohorte_id == cohorte_id)
-    legajos = [
-        legajo
-        for legajo in session.scalars(consulta_legajos)
-        if carrera is None or carrera in legajo.carreras
-    ]
-
-    estados_desgranamiento = {"Baja", "Vencido", "Rechazado"}
-    estados_retenidos = {"Activo", "En Riesgo", "Graduado", "Completado"}
-
-    por_cohorte_map: dict[UUID, list[Legajo]] = {cid: [] for cid in cohortes}
-    for legajo in legajos:
-        if legajo.cohorte_id in por_cohorte_map:
-            por_cohorte_map[legajo.cohorte_id].append(legajo)
-
-    por_cohorte: list[EstadisticaCohorteRespuesta] = []
-    for cid, cohorte in cohortes.items():
-        grupo = por_cohorte_map[cid]
-        total = len(grupo)
-        graduados = sum(1 for item in grupo if item.estado == "Graduado")
-        activos = sum(1 for item in grupo if item.estado in {"Activo", "En Riesgo"})
-        desgranados = sum(1 for item in grupo if item.estado in estados_desgranamiento)
-        retenidos = sum(1 for item in grupo if item.estado in estados_retenidos)
-        por_cohorte.append(
-            EstadisticaCohorteRespuesta(
-                cohorte_id=cid,
-                cohorte_nombre=cohorte.nombre,
-                anio=cohorte.anio,
-                total_inscriptos=total,
-                activos=activos,
-                graduados=graduados,
-                desgranamiento_cantidad=desgranados,
-                tasa_retencion=round((retenidos / total) * 100, 1) if total else 0.0,
-                desgranamiento=round((desgranados / total) * 100, 1) if total else 0.0,
-            )
-        )
-
-    total_inscriptos = len(legajos)
-    total_graduados = sum(1 for item in legajos if item.estado == "Graduado")
-    total_desgranados = sum(1 for item in legajos if item.estado in estados_desgranamiento)
-    total_retenidos = sum(1 for item in legajos if item.estado in estados_retenidos)
-
-    # Promedio de tiempo de graduación (días desde fecha_inscripcion hasta evento Graduado)
-    ids_graduados = {str(item.id): item for item in legajos if item.estado == "Graduado"}
-    promedio_dias: float | None = None
-    if ids_graduados:
-        eventos_grad = list(
-            session.scalars(
-                select(EventoAuditoria)
-                .where(
-                    EventoAuditoria.tipo_recurso == "legajo",
-                    EventoAuditoria.id_recurso.in_(ids_graduados.keys()),
-                )
-                .order_by(EventoAuditoria.creado_en.desc())
-            )
-        )
-        fecha_grad_por_legajo: dict[str, datetime] = {}
-        for evento in eventos_grad:
-            if (
-                evento.id_recurso
-                and evento.id_recurso not in fecha_grad_por_legajo
-                and (evento.detalles or {}).get("estado_nuevo") == "Graduado"
-            ):
-                fecha_grad_por_legajo[evento.id_recurso] = evento.creado_en
-
-        duraciones: list[float] = []
-        for lid, legajo in ids_graduados.items():
-            fecha_fin = fecha_grad_por_legajo.get(lid)
-            if fecha_fin is not None:
-                inicio = legajo.fecha_inscripcion
-                if inicio.tzinfo is None:
-                    inicio = inicio.replace(tzinfo=timezone.utc)
-                if fecha_fin.tzinfo is None:
-                    fecha_fin = fecha_fin.replace(tzinfo=timezone.utc)
-                duraciones.append(max(0.0, (fecha_fin - inicio).total_seconds() / 86400))
-        if duraciones:
-            promedio_dias = round(sum(duraciones) / len(duraciones), 1)
-
-    ids_legajos_filtrados = {item.id for item in legajos}
-    en_riesgo = sum(
-        1
-        for item in _listado_riesgo(session)
-        if item.legajo_id in ids_legajos_filtrados
-        and (carrera is None or item.carrera == carrera)
+    datos = calcular_estadisticas_conduccion(
+        session,
+        cohorte_id=cohorte_id,
+        carrera=carrera,
+        ultimos_anios=ultimos_anios,
     )
-
-    return EstadisticasConduccionRespuesta(
-        total_inscriptos=total_inscriptos,
-        total_graduados=total_graduados,
-        tasa_retencion=round((total_retenidos / total_inscriptos) * 100, 1) if total_inscriptos else 0.0,
-        desgranamiento=round((total_desgranados / total_inscriptos) * 100, 1) if total_inscriptos else 0.0,
-        promedio_tiempo_graduacion_dias=promedio_dias,
-        estudiantes_en_riesgo=en_riesgo,
-        por_cohorte=por_cohorte,
-    )
+    return EstadisticasConduccionRespuesta(**datos)
 
 
 @router.get("/graduacion/estadisticas/exportar")
 def exportar_estadisticas_conduccion(
     cohorte_id: UUID | None = None,
     carrera: Carrera | None = None,
+    ultimos_anios: int | None = Query(default=None, ge=1, le=50),
     session: Session = Depends(get_db),
-    usuario: User = Depends(requerir_roles("COORDINADOR")),
-) -> StreamingResponse:
-    datos = obtener_estadisticas_conduccion(
+    _: User = Depends(requerir_roles("COORDINADOR")),
+) -> Response:
+    contenido_excel, _ = construir_excel_conduccion(
+        session,
         cohorte_id=cohorte_id,
         carrera=carrera,
-        session=session,
-        _=usuario,
+        ultimos_anios=ultimos_anios,
     )
-    filas = [
-        [
-            "Cohorte",
-            "Año",
-            "Inscriptos",
-            "Activos",
-            "Graduados",
-            "Desgranados",
-            "Tasa de retención (%)",
-            "Desgranamiento (%)",
-        ]
-    ]
-    for item in datos.por_cohorte:
-        filas.append(
-            [
-                item.cohorte_nombre,
-                str(item.anio),
-                str(item.total_inscriptos),
-                str(item.activos),
-                str(item.graduados),
-                str(item.desgranamiento_cantidad),
-                f"{item.tasa_retencion:.1f}%",
-                f"{item.desgranamiento:.1f}%",
-            ]
-        )
-    cohorte_obj = session.get(Cohorte, cohorte_id) if cohorte_id is not None else None
-    metadatos = {
-        "Cohorte filtrada": cohorte_obj.nombre if cohorte_obj is not None else "Todas",
-        "Carrera filtrada": carrera or "Todas",
-        "Total inscriptos": str(datos.total_inscriptos),
-        "Total graduados": str(datos.total_graduados),
-        "Tasa de retención global": f"{datos.tasa_retencion:.1f}%",
-        "Desgranamiento global": f"{datos.desgranamiento:.1f}%",
-        "Promedio tiempo de graduación (días)": (
-            f"{datos.promedio_tiempo_graduacion_dias:.1f}"
-            if datos.promedio_tiempo_graduacion_dias is not None
-            else "N/D"
-        ),
-        "Estudiantes en riesgo (Rojo)": str(datos.estudiantes_en_riesgo),
-    }
-    return StreamingResponse(
-        generar_excel(filas, "Estadísticas", metadatos=metadatos),
+    return Response(
+        content=contenido_excel,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={
             "Content-Disposition": f'attachment; filename="estadisticas-conduccion-{date.today():%Y-%m-%d}.xlsx"',
             "Cache-Control": "private, no-store",
         },
     )
+
+
+@router.post(
+    "/graduacion/reportes-programados/ejecutar",
+    response_model=EjecucionReporteProgramadoRespuesta,
+)
+def ejecutar_reporte_programado_manual(
+    forzar: bool = False,
+    session: Session = Depends(get_db),
+    usuario: User = Depends(requerir_roles("COORDINADOR", "ADMIN")),
+) -> EjecucionReporteProgramadoRespuesta:
+    resultado = ejecutar_reporte_programado_conduccion(
+        session,
+        forzar=forzar,
+        id_actor=usuario.id,
+        rol_actor=usuario.role,
+    )
+    return EjecucionReporteProgramadoRespuesta(**resultado)
+
+
+@router.get(
+    "/graduacion/reportes-programados/estado",
+    response_model=list[EstadoReporteProgramadoItem],
+)
+def consultar_estado_reportes_programados(
+    limit: int = Query(default=10, ge=1, le=100),
+    session: Session = Depends(get_db),
+    _: User = Depends(requerir_roles("COORDINADOR", "ADMIN")),
+) -> list[EstadoReporteProgramadoItem]:
+    eventos = list(
+        session.scalars(
+            select(EventoAuditoria)
+            .where(EventoAuditoria.accion == ACCION_REPORTE_PROGRAMADO)
+            .order_by(EventoAuditoria.creado_en.desc())
+            .limit(limit)
+        )
+    )
+    return [
+        EstadoReporteProgramadoItem(
+            periodo=str((evento.detalles or {}).get("periodo", "")),
+            archivo=(evento.detalles or {}).get("archivo"),
+            destinatarios=int((evento.detalles or {}).get("destinatarios", 0)),
+            ejecutado_en=evento.creado_en,
+            rol_actor=evento.rol_actor,
+        )
+        for evento in eventos
+    ]

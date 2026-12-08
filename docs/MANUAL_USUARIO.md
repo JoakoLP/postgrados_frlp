@@ -305,16 +305,17 @@ Exclusivo para usuarios con rol **`CPR`** (Comisión de Posgrado Regional, regla
 
 ## 7. Módulo D — Panel de Conducción y Reportes
 
-Desde **Panel de Conducción** (`/coordinador/panel`), coordinación y dirección visualizan métricas consolidadas filtrables por **Cohorte** y **Carrera**:
+Desde **Panel de Conducción** (`/coordinador/panel`), coordinación y dirección visualizan métricas consolidadas filtrables por **Cohorte**, **Período de cohortes** (`Últimos 3 años` por defecto o `Histórico completo`) y **Carrera**:
 
 * **5 KPIs globales:** `Total Inscriptos`, `Tasa de Retención`, `Prom. Graduación` (en días), `En Riesgo (Rojo)` y `Desgranamiento`.
-* **Gráfico evolutivo:** curva de inscriptos por cohorte (Chart.js).
+* **Promedio de graduación por tipo de carrera:** tarjetas comparativas para `Especialización`, `Maestría` y `Doctorado` con el promedio en días y cantidad de graduados.
+* **Gráfico evolutivo:** curva de inscriptos por cohorte (Chart.js), mostrando por defecto los últimos 3 años o el histórico completo.
 * **Tabla de desglose por cohorte:** cantidad de inscriptos, activos, graduados, retención y desgranamiento por cada cohorte.
-* **Exportar:** descarga el reporte consolidado en formato Excel (`.xlsx`) respetando los filtros aplicados.
+* **Estudiantes en Riesgo (Semáforo Rojo):** tabla con el detalle de los estudiantes en estado rojo (carrera, seminarios adeudados, días sin avance, días en rojo y motivo) junto con el botón **Exportar en riesgo (.xlsx)**.
+* **Exportación bajo demanda (`.xlsx`):** el botón **Exportar** descarga el reporte consolidado (`GET /api/v1/graduacion/estadisticas/exportar`) respetando los filtros aplicados, con encabezados en negrita, anchos ajustados, filtros automáticos y hoja `Metadatos`.
+* **Exportación programada semanal (REQ-REP-002):** el sistema genera automáticamente un reporte `.xlsx` semanal (configurable mediante `REPORTE_CONDUCCION_*`), lo almacena en `STORAGE_PATH/reportes/` y lo envía por correo SMTP adjunto a los usuarios activos con rol `COORDINADOR` y `ADMIN` (con control de idempotencia por período). También puede ejecutarse o consultarse bajo demanda vía `POST /api/v1/graduacion/reportes-programados/ejecutar` y `GET /api/v1/graduacion/reportes-programados/estado`.
 
 ![Panel de Conducción — Estadísticas y Reportes Académicos](manual/capturas/09-panel-conduccion.png)
-
-*(Sección abierta a ampliación de detalles técnicos de reportes y endpoints de MOD-D en coordinación con el responsable del módulo).*
 
 ---
 
@@ -331,3 +332,4 @@ Los correos del sistema pueden entregarse a **casillas reales** configurando cre
 | **Vencimiento de reservas (30 días)** | Tarea diaria automática (03:00 hs) | Coordinadores activos | Listado de legajos vencidos tras 30 días en `Completado` |
 | **Recordatorios docentes** | Tarea diaria automática (08:00 hs) | Docentes de seminarios | Aviso de carga de notas pendientes (≤ 48 hs del límite) y falta de registro de asistencia (> 14 días) |
 | **Alertas de riesgo académico** | Tarea diaria automática (02:00 hs) o recálculo manual | Coordinadores asignados por carrera | Estudiantes con semáforo en **ROJO** y motivo del riesgo |
+| **Reporte semanal de Conducción** | Tarea semanal automática (lunes 07:00 hs) o ejecución manual | Usuarios activos `COORDINADOR` y `ADMIN` | Reporte `.xlsx` adjunto con métricas consolidadas de los últimos 3 años (almacenado también en `reportes/`) |

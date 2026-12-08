@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     ventana_recuperacion_contrasena_segundos: int = 3600
     limite_restablecimiento_contrasena: int = 5
     ventana_restablecimiento_contrasena_segundos: int = 3600
+    reporte_conduccion_habilitado: bool = True
+    reporte_conduccion_dia_semana: int = 0
+    reporte_conduccion_hora: int = 7
+    reporte_conduccion_ultimos_anios: int = 3
 
     @model_validator(mode="after")
     def validar_secreto_jwt(self) -> "Settings":

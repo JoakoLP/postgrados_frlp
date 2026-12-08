@@ -33,6 +33,9 @@ from src.inscripcion.presentation.workflow_router import router as workflow_rout
 from src.seguimiento_graduacion.presentacion.router import router as graduacion_router
 from src.seguimiento_graduacion.presentacion.riesgo_router import router as riesgo_router
 from src.seguimiento_graduacion.aplicacion.alertas import enviar_alertas_pendientes
+from src.seguimiento_graduacion.aplicacion.reportes_programados import (
+    ejecutar_reporte_programado_conduccion,
+)
 from src.seguimiento_graduacion.aplicacion.semaforos import recalcular_semaforos
 from src.shared.http.encabezados import MiddlewareEncabezadosSeguridad
 from src.shared.limite_solicitudes.servicio import limpiar_contadores_limite
@@ -130,17 +133,44 @@ async def _ejecutar_semaforos() -> None:
             _LOGGER.exception("Falló la tarea diaria de semáforos")
 
 
+def _procesar_reporte_conduccion() -> None:
+    if not settings.reporte_conduccion_habilitado:
+        return
+    with SessionLocal() as session:
+        ejecutar_reporte_programado_conduccion(session)
+
+
+async def _ejecutar_reporte_conduccion() -> None:
+    while True:
+        ahora = datetime.now().astimezone()
+        hora = max(0, min(23, settings.reporte_conduccion_hora))
+        proxima = ahora.replace(hour=hora, minute=0, second=0, microsecond=0)
+        if proxima <= ahora:
+            proxima += timedelta(days=1)
+        await asyncio.sleep((proxima - ahora).total_seconds())
+        if not settings.reporte_conduccion_habilitado:
+            continue
+        if proxima.weekday() != settings.reporte_conduccion_dia_semana % 7:
+            continue
+        try:
+            await asyncio.to_thread(_procesar_reporte_conduccion)
+        except Exception:
+            _LOGGER.exception("Falló la tarea programada de reporte de conducción")
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     tarea = asyncio.create_task(_ejecutar_tarea_diaria())
     recordatorios = asyncio.create_task(_ejecutar_recordatorios_docentes())
     semaforos = asyncio.create_task(_ejecutar_semaforos())
+    reporte_conduccion = asyncio.create_task(_ejecutar_reporte_conduccion())
     try:
         yield
     finally:
         tarea.cancel()
         recordatorios.cancel()
         semaforos.cancel()
+        reporte_conduccion.cancel()
         try:
             await tarea
         except asyncio.CancelledError:
@@ -151,6 +181,10 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
             pass
         try:
             await recordatorios
+        except asyncio.CancelledError:
+            pass
+        try:
+            await reporte_conduccion
         except asyncio.CancelledError:
             pass
 
